@@ -1,28 +1,49 @@
 #requires -Version 5.1
 <#
-    Packages the Windows deliverables for ZakoAI Proxy 0.14.2.
+    Packages the Windows deliverables for ZakoAI Proxy.
 
-      1. directory edition  -> <Release>\ZakoAI-Proxy-0.14.2-Windows-x64\   and .zip
-      2. single file        -> <Release>\ZakoAI-Proxy-0.14.2-Windows-x64.exe
+      1. directory edition  -> <Release>\ZakoAI-Proxy-<ver>-Windows-x64\   and .zip
+      2. single file        -> <Release>\ZakoAI-Proxy-<ver>-Windows-x64.exe
                                (launcher + appended zip payload: zakoai_proxy.dll, web\, ico)
 
     The payload is a plain deflate zip appended to the launcher image; the trailing
     length sits in a 26-character ASCII trailer that the launcher embeds
     ("KA/OBC__AKZ?len=" + 10 digits), so no external unpacker is needed at runtime.
+
+    Paths default to the layout this script lives in (<work>\scripts\pack-win.ps1), so the
+    same file packs whichever version tree it is dropped into. Version comes from
+    src\Cargo.toml unless -Version overrides it, and the launcher source must already
+    carry the same number in its title and payload stamp.
 #>
 param(
-    [string]$BuildDir   = 'D:\zkbuild\v0142\src',      # crate root with target\release
-    [string]$WorkDir    = 'D:\zkbuild\v0142',          # android/ windows/ assets/ docs/
-    [string]$ReleaseDir = 'D:\zkbuild\v0142\release',
-    [string]$Version    = '0.14.2'
+    [string]$BuildDir,                                  # crate root with target\release
+    [string]$WorkDir,                                   # android/ windows/ assets/ docs/
+    [string]$ReleaseDir,
+    [string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $WorkDir)    { $WorkDir    = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path) }
+if (-not $BuildDir)   { $BuildDir   = Join-Path $WorkDir 'src' }
+if (-not $ReleaseDir) { $ReleaseDir = Join-Path $WorkDir 'release' }
+if (-not $Version) {
+    $manifest = Get-Content (Join-Path $BuildDir 'Cargo.toml') -Raw
+    if ($manifest -notmatch '(?m)^version\s*=\s*"([^"]+)"') { throw 'cannot read version from Cargo.toml' }
+    $Version = $Matches[1]
+}
 $launcherSrc = Join-Path $WorkDir 'windows\ZakoAI.Desktop.cs'
 $icon        = Join-Path $WorkDir 'assets\zako.ico'
 $stageDir    = Join-Path $WorkDir "build\ZakoAI-Proxy-$Version-Windows-x64"
 $payloadStage= Join-Path $WorkDir 'build\payload'
 $baseName    = "ZakoAI-Proxy-$Version-Windows-x64"
+
+# The launcher is compiled from source, so its strings must match this version already.
+$launcherText = Get-Content $launcherSrc -Raw
+foreach ($needle in @("ZakoAI Proxy $Version", "`"$Version`:" + ' + payloadLength')) {
+    if (-not $launcherText.Contains($needle)) {
+        throw "windows\ZakoAI.Desktop.cs does not carry `"$needle`"; bump the launcher before packing"
+    }
+}
 
 function New-Directory($path) {
     if (Test-Path $path) { Remove-Item $path -Recurse -Force }

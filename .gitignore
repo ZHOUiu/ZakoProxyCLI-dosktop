@@ -1,5 +1,6 @@
 # build output
 target/
+build/
 **/build/
 .gradle/
 web/node_modules/
@@ -10,6 +11,16 @@ web/dist/
 windows/*.exe
 windows/*.dll
 android/gradle/wrapper/*.zip
+
+# release run state: unpacked payloads, databases, keys, logs
+release/*/
+release/logs/
+*.key
+*.db
+*.db-shm
+*.db-wal
+*.log
+.env
 
 # editor / os noise
 Thumbs.db

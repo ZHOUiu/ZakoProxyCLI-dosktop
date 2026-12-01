@@ -1,15 +1,15 @@
-# ZakoAI Proxy 0.14.2 · Windows 10/11 x64
+# ZakoAI Proxy 0.14.7 · Windows 10/11 x64
 
 两种形态，任选其一：
 
 | 文件 | 说明 |
 | --- | --- |
-| `ZakoAI-Proxy-0.14.2-Windows-x64.exe` | **单文件**：内嵌服务端 DLL 与控制台资源，首次运行自动展开 |
-| `ZakoAI-Proxy-0.14.2-Windows-x64.zip` | **目录版**：解压即用，`start.bat` 或 `ZakoAI.Desktop.exe` 启动 |
+| `ZakoAI-Proxy-0.14.7-Windows-x64.exe` | **单文件**：内嵌服务端 DLL 与控制台资源，首次运行自动展开 |
+| `ZakoAI-Proxy-0.14.7-Windows-x64.zip` | **目录版**：解压即用，`start.bat` 或 `ZakoAI.Desktop.exe` 启动 |
 
 ## 单文件版用法
 
-1. 把 `ZakoAI-Proxy-0.14.2-Windows-x64.exe` 放到任意可写目录（如 `D:\Apps\ZakoAI\`）。
+1. 把 `ZakoAI-Proxy-0.14.7-Windows-x64.exe` 放到任意可写目录（如 `D:\Apps\ZakoAI\`）。
 2. 双击运行。首次启动会从 exe 尾部展开这几项：
 
    ```
@@ -25,9 +25,9 @@
 3. 状态栏出现「运行中 http://127.0.0.1:1990」后，点「打开控制台」——
    交给**系统默认浏览器**打开，保留你自己的浏览器配置与密码管理器。
 4. 控制台首次访问需创建管理员（密码 ≥ 12 位），随后按「分组 → 账号 → 密钥」配置。
-5. 「账号」页新增**预设选择器**：选好厂商预设后可直接粘贴 `{"api_key":…}`、
-   `OPENAI_API_KEY=…`、`export ANTHROPIC_BASE_URL=…` 或整条 curl 命令，
-   服务端会解析出 endpoint 与凭证并预填表单。
+5. 「密钥」编辑页按 **0.14.7 的新交互**配置策略：搜索并勾选需要开启的模型即可保存，
+   每个实际模型只有一个勾选项，名称下方的小字显示该模型实际使用的策略来源，
+   策略与模板由后端统一选择。不再需要手动添加策略模板、也不再有模板下拉框。
 
 ## 目录版用法
 
@@ -38,7 +38,7 @@
 ## 目录结构（首次运行后）
 
 ```
-ZakoAI-Proxy-0.14.2-Windows-x64.exe   ← 程序本体（含内嵌载荷）
+ZakoAI-Proxy-0.14.7-Windows-x64.exe   ← 程序本体（含内嵌载荷）
 zakoai_proxy.dll                      ← 首次运行自动展开（进程内宿主）
 web\                                  ← 控制台资源（展开得到）
 data\                                 ← SQLite 数据库、master.key
@@ -67,12 +67,17 @@ zako.ico
 ## 从源码重建
 
 ```powershell
-cd D:\zkbuild\v0142\src
+cd <工作区>\src
 cargo build --release                                  # zakoai-proxy.exe + zakoai_proxy.dll
 cd web; npm ci; npm run build; cd ..                   # web\dist
 powershell -File ..\scripts\pack-win.ps1               # 目录 zip + 单文件 exe
 ```
 
+`pack-win.ps1` 会从 `src\Cargo.toml` 读版本号，并在编启动器前校验
+`windows\ZakoAI.Desktop.cs` 里的标题与载荷戳已是同一版本，避免包内版本错配。
+
 关键点：`Cargo.toml` 里 `[lib] crate-type = ["rlib","cdylib"]`，`src/launcher.rs`
 导出 `zako_launch`；启动器用 `LoadLibrary("zakoai_proxy.dll")` +
 `GetProcAddress("zako_launch")` 在自身进程内起服务（64 MB 栈线程）。
+`src/main.rs` 是回退入口，同样带便携目录解析（`ZAKO_HOME` → 可执行文件同目录 → 当前目录），
+默认监听 `127.0.0.1:1990`、`WEB_DIR=web`、`DATA_DIR=data`。

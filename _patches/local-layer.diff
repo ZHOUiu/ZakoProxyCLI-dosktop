@@ -1,0 +1,194 @@
+diff --git "a/D:\\DSH work\\zkbuild\\ZakoProxyCLI-main\\Cargo.toml" "b/D:\\zkv147\\src\\Cargo.toml"
+index 0cd1259..9d5d101 100644
+--- "a/D:\\DSH work\\zkbuild\\ZakoProxyCLI-main\\Cargo.toml"	
++++ "b/D:\\zkv147\\src\\Cargo.toml"
+@@ -4,8 +4,13 @@ version = "0.14.7"
+ edition = "2024"
+ license = "MIT"
+ default-run = "zakoai-proxy"
+ 
++[lib]
++name = "zakoai_proxy"
++crate-type = ["rlib", "cdylib"]
++path = "src/lib.rs"
++
+ [dependencies]
+ aes-gcm = "0.10"
+ argon2 = "0.5"
+ async-stream = "0.3"
+@@ -31,8 +36,13 @@ uuid = { version = "1", features = ["v4"] }
+ url = "2"
+ lopdf = { version = "0.38", default-features = false }
+ roxmltree = "0.20"
+ 
++# Android host (see src/embedded.rs): the APK links the relay as libzakoai.so and
++# drives it through JNI instead of exec'ing a binary out of app storage.
++[target.'cfg(target_os = "android")'.dependencies]
++jni = { version = "0.21", default-features = false }
++
+ [dev-dependencies]
+ tokio = { version = "1", features = ["test-util"] }
+ tempfile = "3"
+ tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+diff --git "a/D:\\DSH work\\zkbuild\\ZakoProxyCLI-main\\src\\lib.rs" "b/D:\\zkv147\\src\\src\\lib.rs"
+index d47141c..612325e 100644
+--- "a/D:\\DSH work\\zkbuild\\ZakoProxyCLI-main\\src\\lib.rs"	
++++ "b/D:\\zkv147\\src\\src\\lib.rs"
+@@ -1,5 +1,8 @@
+ pub mod api;
++#[cfg(target_os = "android")]
++pub mod embedded;
++pub mod launcher;
+ pub mod network;
+ pub mod playground;
+ pub mod profiles;
+ pub mod provider_keys;
+diff --git "a/D:\\DSH work\\zkbuild\\ZakoProxyCLI-main\\src\\main.rs" "b/D:\\zkv147\\src\\src\\main.rs"
+index 40b7e5f..ffdf36b 100644
+--- "a/D:\\DSH work\\zkbuild\\ZakoProxyCLI-main\\src\\main.rs"	
++++ "b/D:\\zkv147\\src\\src\\main.rs"
+@@ -1,18 +1,42 @@
+ #[tokio::main]
+ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+-    if std::path::Path::new(".env").exists() {
+-        dotenvy::dotenv()?;
++    let base = base_dir();
++    std::env::set_current_dir(&base)?;
++    if base.join(".env").exists() {
++        dotenvy::from_path(base.join(".env"))?;
++    }
++    if std::env::var("ZAKO_NO_CONSOLE").is_err() && std::env::var("RUST_LOG").is_err() {
++        // Packaged builds run under a windowless host: keep logs in a file, not a console.
++        let log_dir = base.join("logs");
++        let _ = std::fs::create_dir_all(&log_dir);
++        if let Ok(file) = std::fs::OpenOptions::new()
++            .create(true)
++            .append(true)
++            .open(log_dir.join("zakoai.log"))
++        {
++            tracing_subscriber::fmt()
++                .with_writer(std::sync::Mutex::new(file))
++                .with_ansi(false)
++                .with_env_filter(
++                    tracing_subscriber::EnvFilter::try_from_default_env()
++                        .unwrap_or_else(|_| "zakoai_proxy=info".into()),
++                )
++                .init();
++        }
++    } else {
++        tracing_subscriber::fmt()
++            .with_env_filter(
++                tracing_subscriber::EnvFilter::try_from_default_env()
++                    .unwrap_or_else(|_| "zakoai_proxy=info".into()),
++            )
++            .init();
+     }
+-    tracing_subscriber::fmt()
+-        .with_env_filter(
+-            tracing_subscriber::EnvFilter::try_from_default_env()
+-                .unwrap_or_else(|_| "zakoai_proxy=info".into()),
+-        )
+-        .init();
+     let data = std::env::var("DATA_DIR").unwrap_or_else(|_| "data".into());
+-    let web = std::env::var("WEB_DIR").unwrap_or_else(|_| "web/dist".into());
+-    let bind = std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:1990".into());
++    let web = std::env::var("WEB_DIR").unwrap_or_else(|_| "web".into());
++    let web = resolve_dir(&base, &web);
++    let data = resolve_dir(&base, &data);
++    let bind = std::env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:1990".into());
+     let state = zakoai_proxy::new_app(std::path::Path::new(&data), web.into())?;
+     let listener = tokio::net::TcpListener::bind(&bind).await?;
+     tracing::info!(address=%bind,"ZakoAI is listening");
+     let balances = tokio::spawn(zakoai_proxy::providers::run_balance_refresh(state.clone()));
+@@ -25,4 +49,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+     let _ = balances.await;
+     served?;
+     Ok(())
+ }
++
++/// Directory holding data/, web/ and .env: next to the executable when packaged.
++fn base_dir() -> std::path::PathBuf {
++    if let Ok(explicit) = std::env::var("ZAKO_HOME") {
++        return std::path::PathBuf::from(explicit);
++    }
++    if let Ok(exe) = std::env::current_exe()
++        && let Some(dir) = exe.parent()
++        // Only prefer the executable directory when it already carries the bundle.
++        && (dir.join("web").is_dir() || dir.join("data").is_dir())
++    {
++        return dir.to_path_buf();
++    }
++    std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
++}
++
++/// Resolves a configured directory against the bundle root when it is relative.
++fn resolve_dir(base: &std::path::Path, value: &str) -> String {
++    let path = std::path::Path::new(value);
++    if path.is_absolute() {
++        value.to_owned()
++    } else {
++        base.join(path).to_string_lossy().into_owned()
++    }
++}
+\ No newline at end of file
+diff --git "a/D:\\DSH work\\zkbuild\\ZakoProxyCLI-main\\src\\update.rs" "b/D:\\zkv147\\src\\src\\update.rs"
+index f0ae0e9..926fe93 100644
+--- "a/D:\\DSH work\\zkbuild\\ZakoProxyCLI-main\\src\\update.rs"	
++++ "b/D:\\zkv147\\src\\src\\update.rs"
+@@ -19,10 +19,11 @@ use tokio::{
+     process::Command,
+     sync::Mutex,
+ };
+ 
+-const REPOSITORY: &str = "https://github.com/mizaawa/ZakoProxyCLI.git";
+-const RELEASE_API: &str = "https://api.github.com/repos/mizaawa/ZakoProxyCLI/releases/latest";
++const REPOSITORY: &str = "https://github.com/ZHOUiu/ZakoProxyCLI-dosktop.git";
++const RELEASE_API: &str =
++    "https://api.github.com/repos/ZHOUiu/ZakoProxyCLI-dosktop/releases/latest";
+ const IMAGE: &str = "ghcr.io/mizaawa/zakoai-proxy-cli:latest";
+ const MAX_LOGS: usize = 150;
+ const RELEASE_CACHE_TTL: Duration = Duration::from_secs(5 * 60);
+ const RELEASE_RETRY_DELAY: Duration = Duration::from_secs(60);
+@@ -1162,12 +1163,14 @@ fn parse_release(value: &Value) -> Result<Release, String> {
+         || value["prerelease"].as_bool() != Some(false)
+     {
+         return Err("Only canonical stable official releases are supported".into());
+     }
+-    let canonical_url = format!("https://github.com/mizaawa/ZakoProxyCLI/releases/tag/{tag}");
+-    let legacy_url = format!("https://github.com/mizaawa/zakoai-proxy-cli/releases/tag/{tag}");
++    let canonical_url = format!("https://github.com/ZHOUiu/ZakoProxyCLI-dosktop/releases/tag/{tag}");
++    // Upstream pages stay whitelisted so an old release page is not judged invalid.
++    let legacy_url = format!("https://github.com/mizaawa/ZakoProxyCLI/releases/tag/{tag}");
++    let legacy_url_alt = format!("https://github.com/mizaawa/zakoai-proxy-cli/releases/tag/{tag}");
+     let url = value["html_url"].as_str().unwrap_or_default();
+-    if url != canonical_url && url != legacy_url {
++    if url != canonical_url && url != legacy_url && url != legacy_url_alt {
+         return Err("Release URL does not match the official repository".into());
+     }
+     Ok(Release {
+         tag: tag.into(),
+@@ -1880,8 +1883,9 @@ mod tests {
+     #[test]
+     fn rejects_nonofficial_and_prerelease_metadata() {
+         let mut release = json!({"tag_name":"v1.2.3","draft":false,"prerelease":false,"html_url":"https://github.com/mizaawa/zakoai-proxy-cli/releases/tag/v1.2.3","body":"notes"});
+         for url in [
++            "https://github.com/ZHOUiu/ZakoProxyCLI-dosktop/releases/tag/v1.2.3",
+             "https://github.com/mizaawa/zakoai-proxy-cli/releases/tag/v1.2.3",
+             "https://github.com/mizaawa/ZakoProxyCLI/releases/tag/v1.2.3",
+         ] {
+             release["html_url"] = json!(url);
+diff --git "a/D:\\DSH work\\zkbuild\\ZakoProxyCLI-main\\web\\src\\App.tsx" "b/D:\\zkv147\\src\\web\\src\\App.tsx"
+index 79e0816..8c8d92e 100644
+--- "a/D:\\DSH work\\zkbuild\\ZakoProxyCLI-main\\web\\src\\App.tsx"	
++++ "b/D:\\zkv147\\src\\web\\src\\App.tsx"
+@@ -465,9 +465,9 @@ export default function App() {
+           </div>
+           <div className="sidebar-version">
+             <span>ZAKO / v{version}</span>
+             <a
+-              href="https://github.com/mizaawa/zakoai-proxy-cli"
++              href="https://github.com/ZHOUiu/ZakoProxyCLI-dosktop"
+               target="_blank"
+               rel="noreferrer"
+               aria-label="GitHub"
+               title="GitHub"
