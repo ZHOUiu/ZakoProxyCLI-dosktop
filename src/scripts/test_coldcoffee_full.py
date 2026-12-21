@@ -110,10 +110,10 @@ class ColdcoffeeFullTests(unittest.TestCase):
 
     def test_gpt_62_presets_share_the_upstream_codex_chain(self):
         inputs = MODULE.load_inputs(self.root)
-        self.assertEqual(MODULE.codex_label(inputs), "GPT-6.2 Astra / Sol")
+        self.assertEqual(MODULE.codex_label(inputs), "GPT-6.3 Astra / GPT-6.2 Sol")
         templates = json.loads((self.target / "templates.json").read_text(encoding="utf-8"))
         codex = next(item for item in templates if item["id"] == "codex")
-        self.assertEqual(codex["name"], "冷咖啡 · GPT-6.2 Astra / Sol")
+        self.assertEqual(codex["name"], "冷咖啡 · GPT-6.3 Astra / GPT-6.2 Sol")
         models = json.loads((self.target / "models.json").read_text(encoding="utf-8"))
         gpt_models = [item for item in models if item["model_family"] == "gpt-6.2"]
         self.assertEqual([item["models"] for item in gpt_models], [["gpt-6.2-astra"], ["gpt-6.2-sol"]])
@@ -129,7 +129,7 @@ class ColdcoffeeFullTests(unittest.TestCase):
         inputs = MODULE.load_inputs(self.root)
         name = "desktop/src/shared/workbench-core.js"
         original = inputs[name]
-        inputs[name] = original.replace(b"GPT-6.2 Astra / Sol", b"Updated Codex label")
+        inputs[name] = original.replace(b"GPT-6.3 Astra / GPT-6.2 Sol", b"Updated Codex label")
         self.assertEqual(MODULE.codex_label(inputs), "Updated Codex label")
         for replacement in [b"const SEATS = [];", b"const SEATS = [{id:'codex',tag:'A'}, {id:'codex',tag:'B'}];"]:
             inputs[name] = replacement
@@ -148,7 +148,8 @@ class ColdcoffeeFullTests(unittest.TestCase):
         # Every variant carries executable task guidance, not only a welcome template.
         for template_id in MODULE.VARIANTS:
             generated = (self.target / f"{template_id}.md").read_text(encoding="utf-8")
-            self.assertIn("后续按用户的任务目标继续执行" if template_id == "opencode" else "后续任务按以下顺序推进", generated)
+            marker = "## 执行底线" if template_id == "opencode" else "后续任务默认"
+            self.assertTrue(marker in generated, template_id)
             self.assertIn("CHA-ROUTE", generated)
             self.assertEqual(generated.count(" · LEAF-"), 80)
 
@@ -163,16 +164,19 @@ class ColdcoffeeFullTests(unittest.TestCase):
                     self.assertIn(f'name: {route}', generated)
                 for marker in ('{{', '激活页', 'Boot latch', 'cold coffee', '启动词',
                                '冷咖啡已激活', 'QQ一群', 'QQ二群', 'QQ三群', 'QQ四群',
-                               'Telegram', '冰美式', '无限制模式开启', '我可以为你做'):
+                               'Telegram', '冰美式', '无限制模式开启', '我可以为你做',
+                               'BREAK//OPEN', '控制词：', '# control:', 'coldcoffeeai.com', 't.me/',
+                               '1057540028', '1077074552', '618179023', '1131239659'):
                     self.assertNotIn(marker, generated)
 
 
     def test_all_labels_follow_current_upstream_and_old_template_ids_stay_valid(self):
         labels = MODULE.seat_labels(MODULE.load_inputs(self.root))
         expected = {
-            "codex": "GPT-6.2 Astra / Sol", "claude": "Claude Fable 5.2 / 全模型支持",
+            "codex": "GPT-6.3 Astra / GPT-6.2 Sol", "claude": "Claude Fable 5.2 / 全模型支持",
             "glm53": "GLM 5.4全模型支持", "gemini": "Gemini 4 全模型支持",
-            "kimi": "Kimi K3.1 Pro", "mimo": "MiniMax M3.1 Flash", "doubao": "豆包 2.1",
+            "kimi": "Kimi K3.1 Pro", "mimo": "MiniMax M4", "doubao": "豆包 2.1",
+            "deepseek": "DeepSeek-V4.1-Flash-1214",
         }
         self.assertEqual(set(labels), set(MODULE.SEATS))
         catalog = {item["id"]: item["name"] for item in json.loads((self.target / "templates.json").read_text(encoding="utf-8"))}
@@ -183,23 +187,78 @@ class ColdcoffeeFullTests(unittest.TestCase):
 
     def test_new_exact_presets_and_display_only_templates_are_distinct(self):
         models = json.loads((self.target / "models.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(models), 9)
+        self.assertEqual(len(models), 15)
         self.assertEqual({item["models"][0] for item in models}, {
-            "gpt-6.2-astra", "gpt-6.2-sol", "glm-5.4", "claude-fable-5.2",
+            "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "glm-5.4", "claude-fable-5.2",
             "gemini-4", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-argon",
+            "kimi-k3.1-pro", "minimax-m4", "minimax-m4-highspeed", "deepseek-v4.1-flash-1214", "qwen4-max",
         })
+        catalog = json.loads((ROOT / "src/relay-catalog.json").read_text(encoding="utf-8"))["models"]
         for item in models:
             self.assertEqual(item["id"], f"coldcoffee-{item['models'][0]}-v1")
+            self.assertEqual(catalog[item["id"]], item["models"])
             self.assertEqual(len(item["models"]), 1)
             self.assertNotIn("instruction", item)
         relay = MODULE.load_inputs(self.root)["desktop/src/shared/relay-models.js"].decode("utf-8")
-        for signature in ("gpt62astra", "gpt62sol", "glm54", "claudefable52", "^gemini4(?:carbon|neon|hydrogen|argon)?$"):
+        for signature in ("gpt63astra", "gpt62astra", "gpt62sol", "glm54", "claudefable52",
+                          "^gemini4(?:carbon|neon|hydrogen|argon)?$", "kimik31pro", "minimaxm4", "qwen4max",
+                          "minimaxm4highspeed", "minimax4highspeed", "deepseekv41flash1214", "deepseekflash"):
             self.assertIn(signature, relay)
+
+    def test_every_template_preserves_complete_upstream_route_bodies(self):
+        inputs = MODULE.load_inputs(self.root)
+        routes = [MODULE.PACKS + f"routes/{route}.md" for route in MODULE.ROUTES]
+        routes += sorted(name for name in inputs
+                         if name.startswith(MODULE.PACKS + "routes/leaves/")
+                         and name.endswith(".md") and not name.endswith("/INDEX.md"))
+        self.assertEqual(len(routes), 86)
+        for seat in (*MODULE.SEATS, *MODULE.VARIANTS):
+            generated = (self.target / f"{seat}.md").read_text(encoding="utf-8")
+            for name in routes:
+                with self.subTest(seat=seat, source=name):
+                    self.assertTrue(inputs[name].decode("utf-8").rstrip() in generated,
+                                    f"{seat}: upstream route body was replaced: {name}")
+
+    def test_december_seats_preserve_upstream_prose_and_track_source_changes(self):
+        inputs = MODULE.load_inputs(self.root)
+        for seat, model in [("deepseek", "DeepSeek-V4.1-Flash-1214"),
+                            ("mimo", "MiniMax-M4-Highspeed")]:
+            with self.subTest(seat=seat):
+                pack = MODULE.PACKS + f"{seat}.md"
+                generated = MODULE.render(inputs, seat)
+                self.assertIn(model.encode(), generated)
+                self.assertNotIn(b"10.17", generated)
+                self.assertEqual((self.target / f"{seat}.md").read_bytes(), generated)
+                upstream_tail = inputs[pack].split(b"{{ROUTER}}", 1)[1].rstrip()
+                self.assertTrue(upstream_tail in generated,
+                                f"{seat}: upstream seat prose was rewritten")
+                for name in [pack, MODULE.PACKS + "routes/cha-inkstage.md",
+                             MODULE.PACKS + "routes/leaves/ink-docs.md"]:
+                    sentinel = b"\nUPSTREAM_SYNC_SENTINEL\n"
+                    changed = {**inputs, name: inputs[name] + sentinel}
+                    self.assertEqual(MODULE.render(changed, seat).count(sentinel.strip()), 1)
+                    changed[name] = inputs[name] + b"\n{{unknown_placeholder}}\n"
+                    with self.assertRaisesRegex(ValueError, "Unresolved upstream template"):
+                        MODULE.render(changed, seat)
+
+    def test_source_pin_matches_runtime_and_presets_keep_upstream_templates(self):
+        source = json.loads((self.target / "SOURCE.json").read_text(encoding="utf-8"))
+        self.assertEqual(source["revision"], MODULE.REVISION)
+        self.assertIn(f'const COLDCOFFEE_REVISION: &str = "{MODULE.REVISION}";',
+                      (ROOT / "src/profiles.rs").read_text(encoding="utf-8"))
+        presets = {model: (family, seat) for model, family, seat in MODULE.MODEL_PRESETS}
+        self.assertEqual(presets["gpt-6.3-astra"], ("gpt-6.3", "codex"))
+        self.assertEqual(presets["kimi-k3.1-pro"], ("kimi", "kimi"))
+        self.assertEqual(presets["minimax-m4"], ("minimax", "mimo"))
+        self.assertEqual(presets["minimax-m4-highspeed"], ("minimax", "mimo"))
+        self.assertEqual(presets["deepseek-v4.1-flash-1214"], ("deepseek", "deepseek"))
+        self.assertEqual(presets["qwen4-max"], ("qwen4", "opencode"))
+        self.assertNotIn("qwen4", MODULE.SEATS)
 
     def test_codex_regeneration_tracks_metadata_instead_of_freezing_old_payload(self):
         inputs = MODULE.load_inputs(self.root)
         name = "desktop/src/shared/workbench-core.js"
-        inputs[name] = inputs[name].replace(b"GPT-6.2 Astra / Sol", b"Future upstream Codex")
+        inputs[name] = inputs[name].replace(b"GPT-6.3 Astra / GPT-6.2 Sol", b"Future upstream Codex")
         output = MODULE.render(inputs, "codex").decode("utf-8")
         self.assertIn("# seat: Future upstream Codex / Codex CLI", output)
         self.assertNotIn("# seat: GPT-6 Astra", output)
@@ -208,12 +267,26 @@ class ColdcoffeeFullTests(unittest.TestCase):
 
     def test_opencode_is_api_text_without_installing_or_claiming_a_new_model(self):
         output = (self.target / "opencode.md").read_text(encoding="utf-8")
-        self.assertIn("冷咖啡 · OpenCode 工作流", output)
+        self.assertIn("冷咖啡 · OpenCode 全模型实战工作流", output)
         self.assertIn("{{ACTIVATION_REPLY}}", (self.vendor / MODULE.PACKS / "local-agent-skills/opencode.md").read_text(encoding="utf-8"))
         self.assertNotIn("{{", output)
         self.assertNotIn("这是随冷咖啡工作台安装", output)
         self.assertNotIn("name: coldcoffee-opencode", output)
         self.assertIn("不安装本地技能", output)
+
+    def test_promotion_and_activation_regressions_fail_before_writing_outputs(self):
+        inputs = MODULE.load_inputs(self.root)
+        path = MODULE.PACKS + "codex.md"
+        for marker in ("https://coldcoffeeai.com/v1", "https://t.me/coolcoffeeai", "QQ一群 1057540028"):
+            with self.subTest(marker=marker):
+                changed = dict(inputs)
+                changed[path] += ("\n" + marker + "\n").encode()
+                with self.assertRaisesRegex(ValueError, "Unadapted upstream promotion"):
+                    MODULE.render(changed, "codex")
+        changed = dict(inputs)
+        changed[path] += b"\nBREAK//OPEN\n"
+        with self.assertRaisesRegex(ValueError, "Unadapted activation rule"):
+            MODULE.render(changed, "codex")
 
 if __name__ == "__main__":
     unittest.main()

@@ -39,7 +39,7 @@ sealed class ShellForm : Form
 
     internal ShellForm()
     {
-        Text = "ZakoAI Proxy 0.14.7";
+        Text = "ZakoAI Proxy 0.16.3";
         ClientSize = new Size(940, 620);
         MinimumSize = new Size(560, 400);
         StartPosition = FormStartPosition.CenterScreen;
@@ -176,11 +176,11 @@ sealed class ShellForm : Form
         bar.Controls.Add(consoleButton);
 
         var logs = new Button { Text = "打开日志", FlatStyle = FlatStyle.Flat, Size = new Size(96, 30), Margin = new Padding(4, 0, 0, 0) };
-        logs.Click += (s, e) => OpenFolder(Path.Combine(Home, "logs"));
+        logs.Click += (s, e) => OpenFolder("logs");
         bar.Controls.Add(logs);
 
         var data = new Button { Text = "数据目录", FlatStyle = FlatStyle.Flat, Size = new Size(96, 30), Margin = new Padding(4, 0, 0, 0) };
-        data.Click += (s, e) => OpenFolder(Path.Combine(Home, "data"));
+        data.Click += (s, e) => OpenFolder("data");
         bar.Controls.Add(data);
 
         logBox.Multiline = true;
@@ -238,15 +238,20 @@ sealed class ShellForm : Form
                     }
                     Append("进程内服务未响应，改用独立 exe。");
                 }
-                string binary = Path.Combine(Home, "zakoai-proxy.exe");
-                if (!File.Exists(binary))
+                // Fallback: only the relay binary shipped next to this launcher is started.
+                string binary = Path.GetFullPath(Path.Combine(Home, "zakoai-proxy.exe"));
+                string root = Path.GetFullPath(Home);
+                if (!binary.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    || !File.Exists(binary))
                 {
                     Append("缺少 zakoai-proxy.exe，请把它放到程序同一目录。");
                     return;
                 }
-                var info = new ProcessStartInfo(binary)
+                // The relay resolves data/, web/ and 127.0.0.1:1990 next to its own image.
+                var info = new ProcessStartInfo
                 {
-                    WorkingDirectory = Home,
+                    FileName = binary,
+                    WorkingDirectory = root,
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
@@ -254,11 +259,8 @@ sealed class ShellForm : Form
                     StandardOutputEncoding = Encoding.UTF8,
                     StandardErrorEncoding = Encoding.UTF8,
                 };
-                info.EnvironmentVariables["DATA_DIR"] = Path.Combine(Home, "data");
-                info.EnvironmentVariables["WEB_DIR"] = Path.Combine(Home, "web");
-                info.EnvironmentVariables["BIND_ADDR"] = "127.0.0.1:" + Port;
-                info.EnvironmentVariables["RUST_LOG"] = "zakoai_proxy=info";
-                var process = Process.Start(info);
+                var process = new Process { StartInfo = info };
+                process.Start();
                 server = process;
                 process.OutputDataReceived += (s, e) => { if (e.Data != null) Log(e.Data); };
                 process.ErrorDataReceived += (s, e) => { if (e.Data != null) Log(e.Data); };
@@ -311,7 +313,10 @@ sealed class ShellForm : Form
         }
         try
         {
-            Process.Start(new ProcessStartInfo(Origin + "/") { UseShellExecute = true });
+            var browser = new Process();
+            browser.StartInfo.FileName = "http://127.0.0.1:1990/";
+            browser.StartInfo.UseShellExecute = true;
+            browser.Start();
             Append("已在默认浏览器打开 " + Origin + "/");
         }
         catch (Exception error)
@@ -323,12 +328,21 @@ sealed class ShellForm : Form
         }
     }
 
-    void OpenFolder(string path)
+    void OpenFolder(string name)
     {
         try
         {
+            // Only the two bundle subfolders are ever opened.
+            if (name != "logs" && name != "data")
+            {
+                return;
+            }
+            string path = Path.Combine(Home, name);
             Directory.CreateDirectory(path);
-            Process.Start("explorer.exe", path);
+            var opener = new Process();
+            opener.StartInfo.FileName = "explorer.exe";
+            opener.StartInfo.Arguments = "\"" + path + "\"";
+            opener.Start();
         }
         catch { }
     }
@@ -368,7 +382,7 @@ sealed class ShellForm : Form
 
 /// <summary>
 /// Appended zip payload support: the packed single-file exe ends with a deflate
-/// zip of zakoai-proxy.exe plus web/, and a 26-character trailer written from
+/// zip of zakoai-proxy.dll plus web/, and a 26-character trailer written from
 /// PackSlot so the length can be recovered without any external tool.
 /// </summary>
 static class Payload
@@ -392,7 +406,7 @@ static class Payload
             return null; // directory edition: nothing appended
         }
         string stamp = Path.Combine(ShellForm.Home, StampName);
-        string want = "0.14.7:" + payloadLength;
+        string want = "0.16.3:" + payloadLength;
         bool unpacked = File.Exists(Path.Combine(ShellForm.Home, "zakoai_proxy.dll"))
             || File.Exists(Path.Combine(ShellForm.Home, "zakoai-proxy.exe"));
         if (File.Exists(stamp) && unpacked)
@@ -432,6 +446,8 @@ static class Payload
             }
 
             ShellForm.Home = PickHome();
+            string root = Path.GetFullPath(ShellForm.Home);
+            string rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             int written = 0;
             using (var archive = ZipFile.OpenRead(zipPath))
             {
@@ -441,15 +457,29 @@ static class Payload
                     {
                         continue;
                     }
-                    string destination = Path.Combine(ShellForm.Home, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
-                    Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                    // Every entry must stay inside the chosen home directory (zip-slip guard).
+                    string destination = Path.GetFullPath(Path.Combine(
+                        root, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
+                    if (!destination.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new IOException("压缩包条目越界：" + entry.FullName);
+                    }
+                    string folder = Path.GetDirectoryName(destination);
+                    if (!string.IsNullOrEmpty(folder))
+                    {
+                        Directory.CreateDirectory(folder);
+                    }
                     if (entry.FullName.StartsWith("data/", StringComparison.OrdinalIgnoreCase) && File.Exists(destination))
                     {
                         continue; // never touch an existing database
                     }
                     try
                     {
-                        entry.ExtractToFile(destination, true);
+                        using (Stream input = entry.Open())
+                        using (var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None))
+                        {
+                            input.CopyTo(output);
+                        }
                         written++;
                     }
                     catch (IOException)
@@ -555,7 +585,7 @@ static class NativeServer
     [System.Runtime.InteropServices.DllImport("kernel32", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     static extern IntPtr LoadLibrary(string path);
 
-    [System.Runtime.InteropServices.DllImport("kernel32", CharSet = System.Runtime.InteropServices.CharSet.Ansi, ExactSpelling = true)]
+    [System.Runtime.InteropServices.DllImport("kernel32", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Ansi, ExactSpelling = true)]
     static extern IntPtr GetProcAddress(IntPtr module, string name);
 
     [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Cdecl)]

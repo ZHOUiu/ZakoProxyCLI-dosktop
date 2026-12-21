@@ -18,6 +18,12 @@ if ($ndk -match '[^\x00-\x7F]') { throw "NDK path contains non-ASCII characters:
 
 $api = if ($env:ANDROID_API) { $env:ANDROID_API } else { '28' }
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# NDK clang / ld.lld also choke on CJK characters in the workspace path itself.
+# Normalise the crate root to its 8.3 short path (pure ASCII) when one exists.
+try {
+    $shortRoot = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($root).ShortPath
+    if ($shortRoot -and ($shortRoot -notmatch '[^\x00-\x7F]')) { $root = $shortRoot }
+} catch { }
 $out = if ($env:JNILIBS_OUT) { $env:JNILIBS_OUT } else { Join-Path $root 'target\jniLibs' }
 $toolchain = Join-Path $ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
 $llvmAr = Join-Path $toolchain 'llvm-ar.exe'

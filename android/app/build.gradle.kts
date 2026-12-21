@@ -14,8 +14,8 @@ android {
         applicationId = "io.zakoai.proxy"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1407
-        versionName = "0.14.7"
+        versionCode = 1603
+        versionName = "0.16.3"
     }
 
     signingConfigs {

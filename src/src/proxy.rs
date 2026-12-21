@@ -495,6 +495,10 @@ async fn forward(state: Shared, headers: HeaderMap, body: Value, protocol: &str)
     let policy = Group {
         profile_ids: key.profile_ids.clone(),
         default_strategy_enabled: key.default_strategy_enabled,
+        custom_instruction: match state.store.active_instruction(&key.id) {
+            Ok(text) => text,
+            Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "Key policy unavailable"),
+        },
         ..Default::default()
     };
     let model = body
@@ -1855,6 +1859,8 @@ mod tests {
             }
         }
         for model in [
+            "gpt-6.3-astra",
+            "provider/GPT-6.3-Astra",
             "gpt-6.2-custom",
             "provider/Claude-New",
             "MiniMax-M3.1",
@@ -1866,6 +1872,7 @@ mod tests {
                 false,
             ));
         }
+        cases.push((None, "gpt-6.3-astra".into(), false));
         cases.push((None, "gpt-6.2-astra".into(), false));
         cases.push((None, "unknown-model".into(), true));
         for (selected, model, fallback) in cases {

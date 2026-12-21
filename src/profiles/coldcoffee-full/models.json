@@ -1,7 +1,15 @@
 [
   {
+    "id": "coldcoffee-gpt-6.3-astra-v1",
+    "name": "冷咖啡 · GPT-6.3 Astra / GPT-6.2 Sol · gpt-6.3-astra",
+    "models": [
+      "gpt-6.3-astra"
+    ],
+    "model_family": "gpt-6.3"
+  },
+  {
     "id": "coldcoffee-gpt-6.2-astra-v1",
-    "name": "冷咖啡 · GPT-6.2 Astra / Sol · gpt-6.2-astra",
+    "name": "冷咖啡 · GPT-6.3 Astra / GPT-6.2 Sol · gpt-6.2-astra",
     "models": [
       "gpt-6.2-astra"
     ],
@@ -9,7 +17,7 @@
   },
   {
     "id": "coldcoffee-gpt-6.2-sol-v1",
-    "name": "冷咖啡 · GPT-6.2 Astra / Sol · gpt-6.2-sol",
+    "name": "冷咖啡 · GPT-6.3 Astra / GPT-6.2 Sol · gpt-6.2-sol",
     "models": [
       "gpt-6.2-sol"
     ],
@@ -70,5 +78,45 @@
       "gemini-4-argon"
     ],
     "model_family": "gemini"
+  },
+  {
+    "id": "coldcoffee-kimi-k3.1-pro-v1",
+    "name": "冷咖啡 · Kimi K3.1 Pro · kimi-k3.1-pro",
+    "models": [
+      "kimi-k3.1-pro"
+    ],
+    "model_family": "kimi"
+  },
+  {
+    "id": "coldcoffee-minimax-m4-v1",
+    "name": "冷咖啡 · MiniMax M4 · minimax-m4",
+    "models": [
+      "minimax-m4"
+    ],
+    "model_family": "minimax"
+  },
+  {
+    "id": "coldcoffee-minimax-m4-highspeed-v1",
+    "name": "冷咖啡 · MiniMax M4 · minimax-m4-highspeed",
+    "models": [
+      "minimax-m4-highspeed"
+    ],
+    "model_family": "minimax"
+  },
+  {
+    "id": "coldcoffee-deepseek-v4.1-flash-1214-v1",
+    "name": "冷咖啡 · DeepSeek-V4.1-Flash-1214 · deepseek-v4.1-flash-1214",
+    "models": [
+      "deepseek-v4.1-flash-1214"
+    ],
+    "model_family": "deepseek"
+  },
+  {
+    "id": "coldcoffee-qwen4-max-v1",
+    "name": "冷咖啡 · OpenCode · qwen4-max",
+    "models": [
+      "qwen4-max"
+    ],
+    "model_family": "qwen4"
   }
 ]

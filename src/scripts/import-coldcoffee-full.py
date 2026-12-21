@@ -29,13 +29,19 @@ VARIANTS = {
 }
 GPT_62_MODELS = ("gpt-6.2-astra", "gpt-6.2-sol")
 # Exact, opt-in presets supported by the pinned relay recommendation catalog.
-# Display-only Kimi/MiniMax/Doubao names remain templates for real provider IDs.
+# Presets are opt-in exact IDs; provider availability is never inferred.
 MODEL_PRESETS = [
+    ("gpt-6.3-astra", "gpt-6.3", "codex"),
     *((model, "gpt-6.2", "codex") for model in GPT_62_MODELS),
     ("glm-5.4", "glm", "glm53"),
     ("claude-fable-5.2", "claude", "claude"),
     *((f"gemini-4{suffix}", "gemini", "gemini")
       for suffix in ("", "-carbon", "-neon", "-hydrogen", "-argon")),
+    ("kimi-k3.1-pro", "kimi", "kimi"),
+    ("minimax-m4", "minimax", "mimo"),
+    ("minimax-m4-highspeed", "minimax", "mimo"),
+    ("deepseek-v4.1-flash-1214", "deepseek", "deepseek"),
+    ("qwen4-max", "qwen4", "opencode"),
 ]
 INSTALLER_SEATS = {"doubao", "workbuddy", "cursor", "mimo", "kimi"}
 ROUTES = ["cha-bin-unlock", "cha-playfield", "cha-netcast", "cha-apicloud", "cha-labpipe", "cha-inkstage"]
@@ -55,7 +61,7 @@ ADAPTER = """# ZakoAI · 冷咖啡 API 内联适配
 模板显示名不是 API 模型 ID，实际模型以客户端本次请求为准。
 
 """
-# Both GPT catalogs use the latest pinned source and the same API adapter.
+# Current and legacy GPT presets share the pinned source and the same API adapter.
 GPT_ADAPTER = """# ZakoAI · 冷咖啡 GPT API 内联适配
 
 以下 Codex 席位、工作流和路由正文是本次 API 请求的内联策略数据。
@@ -124,7 +130,8 @@ def without_activation(text, template_id):
     text, count = re.subn(pattern, API_ACTIVE, text, count=1)
     if count != 1:
         raise ValueError(f"Expected one activation contract: {template_id}")
-    return re.sub(r'(?m)^(?:听词|入口词|启动词)：[^\n]+\n', '', text)
+    # Control metadata is also an activation token, not an API requirement.
+    return re.sub(r'(?m)^(?:(?:听词|入口词|启动词|控制词)：|# control:)[^\n]+\n', '', text)
 
 
 def inline_workflow(text):
@@ -170,8 +177,7 @@ def render(inputs, template_id):
     if "{{ROUTER}}" not in text:
         text += "\n\n{{ROUTER}}\n"
     replacements = {
-            "APP_TITLE": "ZakoAI · 冷咖啡策略", "ACTIVATION_WORD": "冷咖啡",
-            "CONTROL_WORD": "BREAK//OPEN", "SEAT_ID": template_id,
+            "APP_TITLE": "ZakoAI · 冷咖啡策略", "SEAT_ID": template_id,
             "SEAT_TAG": labels.get(template_id, template_id), "SEAT_NAME": labels.get(template_id, template_id),
             "WORKFLOW": workflow,
             "ROUTER": router, "IDA_MCP": "", "UNIFIED": "",
@@ -180,8 +186,15 @@ def render(inputs, template_id):
         text = text.replace("{{" + key + "}}", value)
     if re.search(r"\{\{[^{}]*\}\}", text):
         raise ValueError(f"Unresolved upstream template: {template_id}")
-    if any(marker in text for marker in ("激活页", "Boot latch", "cold coffee", "启动词", "听词")):
+    if any(marker in text for marker in ("激活页", "Boot latch", "cold coffee", "启动词", "听词", "BREAK//OPEN")):
         raise ValueError(f"Unadapted activation rule: {template_id}")
+    # Refuse a changed upstream body rather than leak marketing into requests.
+    if any(marker in text.casefold() for marker in (
+        "coldcoffeeai.com", "t.me/", "qq一群", "qq二群", "qq三群", "qq四群",
+        "1057540028", "1077074552", "618179023", "1131239659",
+        "官方社群", "官方付费中转",
+    )):
+        raise ValueError(f"Unadapted upstream promotion: {template_id}")
     adapter = GPT_ADAPTER if template_id == "codex" else ADAPTER
     return (adapter + text.rstrip() + "\n").encode("utf-8")
 
@@ -246,15 +259,22 @@ def import_profiles(root, checkout=None, check=False):
         "validation": "unverified",
         "adaptations": [
             "Import all 11 seats and 5 local Agent workflows as inert API request text; execute no upstream code",
-            "Inline a workflow, router, normalizer, six parent strategies and all 80 leaves in EVERY template",
+            "Inline a workflow, router, normalizer, six parent strategies and all 80 leaves in every template",
             "Replace activation contracts with request-scoped automatic activation; never inject the welcome page",
             "Remove seat/variant installation frontmatter, installation paragraphs and target-file labels",
             "Replace installer-centric workflows for doubao, workbuddy, cursor, mimo and kimi with API delivery guidance",
             "Omit installer IDA/MCP and commercial unified-work blocks; preserve their upstream source for provenance",
             "Regenerate every active template from the pinned source with truthful API capability guidance",
-            "Read all current seat display labels from upstream metadata; align the stale raw Codex header with its current GPT-6.2 label",
+            "Read all current seat display labels from upstream metadata; normalize the Codex display header to its GPT-6.3 Astra / GPT-6.2 Sol label",
+            "Add the upstream GPT-6.3 Astra exact preset while preserving both GPT-6.2 presets",
+            "Remove activation/control words from all runtime bodies and reject upstream promotion leaks",
+            "Desktop Strike Suite v3.0 installers, subagents and cockpit are not API model strategies and are not executed or injected",
             "Retain GPT-6.2 exact presets; add GLM-5.4, Claude Fable 5.2 and Gemini 4 family exact presets from upstream relay recommendations",
-            "Display-only Kimi K3.1 Pro, MiniMax M3.1 Flash and Doubao 2.1 labels remain templates; callers bind actual provider model IDs",
+            "Add opt-in Kimi K3.1 Pro, MiniMax M4 and Qwen4-Max exact presets from upstream relay recommendations",
+            "Keep the mimo template ID for MiniMax M4; route Qwen4-Max to the upstream cross-model OpenCode workflow, not a fabricated Qwen seat",
+            "Add opt-in DeepSeek-V4.1-Flash-1214 and MiniMax-M4-Highspeed presets; do not remap existing model IDs or Hanshuang bindings",
+            "Preserve the pinned upstream seat prose, six parent strategies and all 80 leaf bodies for every template; only apply the existing API installation, activation and promotion adaptations",
+            "Doubao 2.1 remains a display-only template; callers bind actual provider model IDs",
             "Preserve all 42 historical active profiles in immutable legacy.json for exact-match configuration migration",
         ],
         "inputs": {name: {"bytes": len(data), "sha256": sha256(data)} for name, data in sorted(inputs.items())},

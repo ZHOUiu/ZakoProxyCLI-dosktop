@@ -11,7 +11,7 @@ import java.io.OutputStream;
 
 /** Extracts the bundled web console into app-private storage, once per version. */
 final class Installer {
-    private static final String STAMP = ".web-v0.14.7-r1";
+    private static final String STAMP = ".web-v0.16.3-r1";
 
     private Installer() {}
 

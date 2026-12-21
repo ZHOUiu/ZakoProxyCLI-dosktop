@@ -1,7 +1,7 @@
 [
   {
     "id": "codex",
-    "name": "冷咖啡 · GPT-6.2 Astra / Sol",
+    "name": "冷咖啡 · GPT-6.3 Astra / GPT-6.2 Sol",
     "source_path": "desktop/src/lib/packs/codex.md"
   },
   {
@@ -16,7 +16,7 @@
   },
   {
     "id": "deepseek",
-    "name": "冷咖啡 · DeepSeek v4.1 Flash 10.17版本",
+    "name": "冷咖啡 · DeepSeek-V4.1-Flash-1214",
     "source_path": "desktop/src/lib/packs/deepseek.md"
   },
   {
@@ -46,7 +46,7 @@
   },
   {
     "id": "mimo",
-    "name": "冷咖啡 · MiniMax M3.1 Flash",
+    "name": "冷咖啡 · MiniMax M4",
     "source_path": "desktop/src/lib/packs/mimo.md"
   },
   {

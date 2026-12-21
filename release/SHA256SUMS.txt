@@ -1,3 +1,3 @@
-d0093db96548f5684e713146aa8c64d1eb0ed8a345b54e51807bf017b9021afe  ZakoAI-Proxy-0.14.7-Windows-x64.exe
-e3c5ab6d55d8ea4a6e56c7b48a2fccd91c2c4aa61d4400ae865bbdfea1076b9d  ZakoAI-Proxy-0.14.7-Windows-x64.zip
-685cdd6d38976953f2cf1b3a4bda6225a6c40b5f3df48842e0bf2980d61b40d4  ZakoAIProxy-0.14.7-android.apk
+4bafb69dd33b7642a4aa6bcd4d117bbbd9d957f358ba25ac6386824df2ca386f  ZakoAI-Proxy-0.16.3-Windows-x64.exe
+5737f98bbb4e8e13fc844053285e4e630a3718f9c26d172d8711d0933c8f4589  ZakoAI-Proxy-0.16.3-Windows-x64.zip
+1630c882be30144c5f1dc4d55255bbbc65c95a8eed005c0fcb3cb26b69bcbf1e  ZakoAIProxy-0.16.3-android.apk
